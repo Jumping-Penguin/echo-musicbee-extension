@@ -7,14 +7,18 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.musicplayer.domain.model.Track
 import com.musicplayer.lyrics.LyricLine
 import com.musicplayer.player.PlaybackState
 import com.musicplayer.player.RepeatMode
 import com.musicplayer.presentation.components.LyricsView
+import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -69,7 +73,12 @@ fun NowPlayingScreen(
                     modifier = Modifier.weight(1f)
                 )
             } else {
-                // Show album artwork placeholder
+                // Show album artwork
+                val context = LocalContext.current
+                val artworkFile = playbackState.currentTrack?.artworkHash?.let {
+                    File(context.cacheDir, "artwork/$it.jpg")
+                }
+                
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -77,12 +86,32 @@ fun NowPlayingScreen(
                         .padding(32.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Album,
-                        contentDescription = "Album art",
+                    Surface(
                         modifier = Modifier.fillMaxSize(),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
-                    )
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surfaceVariant
+                    ) {
+                        if (artworkFile?.exists() == true) {
+                            AsyncImage(
+                                model = artworkFile,
+                                contentDescription = "Album artwork",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Album,
+                                    contentDescription = "Album art",
+                                    modifier = Modifier.size(120.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
+                                )
+                            }
+                        }
+                    }
                 }
             }
 

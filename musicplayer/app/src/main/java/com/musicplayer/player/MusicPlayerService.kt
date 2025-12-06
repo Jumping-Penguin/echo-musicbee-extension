@@ -17,6 +17,8 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import com.musicplayer.MusicPlayerApplication
 import com.musicplayer.R
+import com.musicplayer.data.local.dao.TrackDao
+import com.musicplayer.data.local.entity.TrackEntity
 import com.musicplayer.data.remote.SmbClient
 import com.musicplayer.domain.model.Track
 import com.musicplayer.lyrics.LrcParser
@@ -58,6 +60,9 @@ class MusicPlayerService : Service() {
     
     @Inject
     lateinit var smartSourceManager: SmartSourceManager
+    
+    @Inject
+    lateinit var trackDao: TrackDao
 
     private lateinit var player: ExoPlayer
     private lateinit var mediaSession: MediaSession
@@ -247,7 +252,16 @@ class MusicPlayerService : Service() {
                             Log.d(TAG, "Loading full metadata for: ${track.title}")
                             val result = metadataExtractor.extractMetadata(track.path, quickScan = false)
                             if (result.isSuccess) {
-                                Log.d(TAG, "Full metadata loaded for: ${track.title}")
+                                val updatedTrack = result.getOrThrow()
+                                Log.d(TAG, "Full metadata loaded: title=${updatedTrack.title}, artwork=${updatedTrack.artworkHash != null}")
+                                
+                                // Update track in database
+                                trackDao.updateTrack(TrackEntity.fromDomain(updatedTrack))
+                                
+                                // Update playback state with new track info
+                                serviceScope.launch(Dispatchers.Main) {
+                                    updatePlaybackState(updatedTrack)
+                                }
                             }
                         } catch (e: Exception) {
                             Log.w(TAG, "Failed to load full metadata: ${e.message}")
