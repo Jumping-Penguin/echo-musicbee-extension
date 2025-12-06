@@ -3,13 +3,13 @@ package dev.brahmkshatriya.echo.extension.tabs
 import dev.brahmkshatriya.echo.common.models.Feed
 import dev.brahmkshatriya.echo.common.models.Feed.Companion.toFeedData
 import dev.brahmkshatriya.echo.common.models.Shelf
-import dev.brahmkshatriya.echo.extension.JellyfinExtension
+import dev.brahmkshatriya.echo.extension.MusicBeeExtension
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.withContext
 
-context(ext: JellyfinExtension)
+context(ext: MusicBeeExtension)
 suspend fun createAllLibraryFeed(): Feed.Data<Shelf> {
     return withContext(Dispatchers.IO) {
         listOf(
@@ -45,7 +45,7 @@ suspend fun createAllLibraryFeed(): Feed.Data<Shelf> {
     }.toFeedData()
 }
 
-context(ext: JellyfinExtension)
+context(ext: MusicBeeExtension)
 suspend fun createFavoriteLibraryFeed(): Feed.Data<Shelf> {
     return withContext(Dispatchers.IO) {
         listOf(

@@ -90,8 +90,8 @@ class MusicBeeApi {
         val serverUrl = data["address"]!!
 
         val body = buildJsonObject {
-            put("Username", data["username"]!!)
-            put("Pw", data["password"]!!)
+            put("Username", data["username"] ?: "user")
+            put("Pw", data["password"] ?: "")
         }.toRequestBody()
 
         val headers = Headers.headersOf(

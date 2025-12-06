@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Music Player</string>
+    
+    <!-- Connection -->
+    <string name="server_address">Server Address</string>
+    <string name="share_name">Share Name</string>
+    <string name="username">Username</string>
+    <string name="password">Password</string>
+    <string name="test_connection">Test Connection</string>
+    <string name="save">Save</string>
+    <string name="connecting">Connecting…</string>
+    <string name="connection_successful">Connection successful!</string>
+    <string name="connection_failed">Connection failed</string>
+    
+    <!-- Library -->
+    <string name="tracks">Tracks</string>
+    <string name="albums">Albums</string>
+    <string name="artists">Artists</string>
+    <string name="playlists">Playlists</string>
+    <string name="search">Search</string>
+    <string name="settings">Settings</string>
+    
+    <!-- Player -->
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="next">Next</string>
+    <string name="previous">Previous</string>
+    <string name="shuffle">Shuffle</string>
+    <string name="repeat">Repeat</string>
+    <string name="queue">Queue</string>
+    <string name="lyrics">Lyrics</string>
+    
+    <!-- Cache -->
+    <string name="pin">Pin</string>
+    <string name="unpin">Unpin</string>
+    <string name="download">Download</string>
+    <string name="cached">Cached</string>
+    <string name="streaming">Streaming</string>
+    <string name="downloading">Downloading…</string>
+    
+    <!-- Settings -->
+    <string name="connection_settings">Connection Settings</string>
+    <string name="cache_settings">Cache Settings</string>
+    <string name="max_cache_size">Max Cache Size</string>
+    <string name="clear_cache">Clear Cache</string>
+    <string name="playback_settings">Playback Settings</string>
+    <string name="lyrics_settings">Lyrics Settings</string>
+    <string name="about">About</string>
+    
+    <!-- Notifications -->
+    <string name="notification_channel_playback">Playback</string>
+    <string name="notification_channel_downloads">Downloads</string>
+</resources>
+
