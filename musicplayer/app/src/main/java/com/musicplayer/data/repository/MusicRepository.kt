@@ -1,6 +1,7 @@
 package com.musicplayer.data.repository
 
 import android.content.Context
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.Log
 import com.musicplayer.data.local.LocalFileScanner
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
 import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -335,6 +337,9 @@ class MusicRepository @Inject constructor(
                 val bitrate = header.bitRateAsNumber.toInt()
                 val sampleRate = header.sampleRateAsNumber
                 
+                // Extract artwork from embedded tags or external cover files
+                val artworkHash = extractArtworkForLocalFile(tempFile, uri)
+                
                 Track(
                     id = generateId(fileInfo.path),
                     path = fileInfo.path, // Store the content:// URI as path
@@ -350,7 +355,7 @@ class MusicRepository @Inject constructor(
                     trackNumber = trackNumber,
                     discNumber = discNumber,
                     genre = genre,
-                    artworkHash = null, // Could extract artwork here too
+                    artworkHash = artworkHash,
                     hasEmbeddedLyrics = hasLyrics,
                     lastModified = fileInfo.lastModified,
                     fileSize = fileInfo.size
@@ -405,9 +410,149 @@ class MusicRepository @Inject constructor(
         artistDao.deleteAllArtists()
     }
 
+    /**
+     * Extract artwork from local file (embedded or external cover files)
+     */
+    private suspend fun extractArtworkForLocalFile(audioFile: File, fileUri: Uri): String? {
+        return try {
+            // First, try to extract embedded artwork using JAudioTagger
+            val audioFileObj = org.jaudiotagger.audio.AudioFileIO.read(audioFile)
+            val tag = audioFileObj.tag
+            
+            // Use MediaMetadataRetriever for embedded artwork (most reliable)
+            try {
+                val retriever = MediaMetadataRetriever()
+                retriever.setDataSource(audioFile.absolutePath)
+                val embeddedPicture = retriever.embeddedPicture
+                if (embeddedPicture != null) {
+                    Log.d(TAG, "Found embedded artwork via MediaMetadataRetriever: ${embeddedPicture.size} bytes")
+                    retriever.release()
+                    return saveArtwork(embeddedPicture)
+                }
+                retriever.release()
+            } catch (e: Exception) {
+                Log.d(TAG, "MediaMetadataRetriever failed: ${e.message}")
+            }
+            
+            // Also try JAudioTagger as fallback
+            if (tag != null) {
+                try {
+                    val artworkList = tag.getArtworkList()
+                    if (artworkList.isNotEmpty()) {
+                        val artwork = artworkList[0]
+                        // Try to get binary data using reflection (JAudioTagger API varies)
+                        val artworkBytes = try {
+                            val binaryDataField = artwork.javaClass.getDeclaredField("binaryData")
+                            binaryDataField.isAccessible = true
+                            binaryDataField.get(artwork) as? ByteArray
+                        } catch (e: Exception) {
+                            try {
+                                val binaryDataMethod = artwork.javaClass.getMethod("getBinaryData")
+                                binaryDataMethod.invoke(artwork) as? ByteArray
+                            } catch (e2: Exception) {
+                                null
+                            }
+                        }
+                        
+                        if (artworkBytes != null && artworkBytes.isNotEmpty()) {
+                            Log.d(TAG, "Found embedded artwork via JAudioTagger: ${artworkBytes.size} bytes")
+                            return saveArtwork(artworkBytes)
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.d(TAG, "JAudioTagger artwork extraction failed: ${e.message}")
+                }
+            }
+            
+            // If no embedded artwork, check for external cover files
+            val audioDir = audioFile.parentFile
+            if (audioDir != null && audioDir.exists()) {
+                // Common cover file names
+                val coverFileNames = listOf(
+                    "cover.jpg", "cover.jpeg", "cover.png",
+                    "folder.jpg", "folder.jpeg", "folder.png",
+                    "album.jpg", "album.jpeg", "album.png",
+                    "artwork.jpg", "artwork.jpeg", "artwork.png",
+                    "front.jpg", "front.jpeg", "front.png"
+                )
+                
+                for (coverName in coverFileNames) {
+                    val coverFile = File(audioDir, coverName)
+                    if (coverFile.exists() && coverFile.isFile) {
+                        Log.d(TAG, "Found external cover file: ${coverFile.absolutePath}")
+                        val coverBytes = coverFile.readBytes()
+                        return saveArtwork(coverBytes)
+                    }
+                }
+            }
+            
+            // Also check parent directory for content:// URIs
+            if (fileUri.scheme == "content") {
+                try {
+                    val filePath = fileUri.path ?: return null
+                    val parentPath = filePath.substringBeforeLast('/')
+                    if (parentPath.isNotBlank()) {
+                        // Try to find cover files in parent directory
+                        // Note: This is limited for content:// URIs, but we try
+                        val context = this.context
+                        val coverNames = listOf("cover.jpg", "folder.jpg", "album.jpg")
+                        for (coverName in coverNames) {
+                            try {
+                                val parentUri = Uri.parse(fileUri.toString().substringBeforeLast('/') + "/$coverName")
+                                context.contentResolver.openInputStream(parentUri)?.use { input ->
+                                    val coverBytes = input.readBytes()
+                                    if (coverBytes.isNotEmpty()) {
+                                        Log.d(TAG, "Found cover file via content URI: $parentUri")
+                                        return saveArtwork(coverBytes)
+                                    }
+                                }
+                            } catch (e: Exception) {
+                                // Continue trying other names
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.d(TAG, "Could not check parent directory for cover: ${e.message}")
+                }
+            }
+            
+            null
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to extract artwork: ${e.message}")
+            null
+        }
+    }
+    
+    /**
+     * Save artwork bytes to cache and return hash
+     */
+    private fun saveArtwork(artworkBytes: ByteArray): String {
+        val hash = generateHash(artworkBytes)
+        try {
+            val artworkDir = File(context.cacheDir, "artwork")
+            artworkDir.mkdirs()
+            val artworkFile = File(artworkDir, "$hash.jpg")
+            if (!artworkFile.exists()) {
+                FileOutputStream(artworkFile).use { it.write(artworkBytes) }
+                Log.d(TAG, "Saved artwork to: ${artworkFile.absolutePath}")
+            } else {
+                Log.d(TAG, "Artwork already exists: ${artworkFile.absolutePath}")
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to save artwork: ${e.message}", e)
+        }
+        return hash
+    }
+
     private fun generateId(input: String): String {
         val digest = MessageDigest.getInstance("MD5")
         val hashBytes = digest.digest(input.toByteArray())
+        return hashBytes.joinToString("") { "%02x".format(it) }
+    }
+    
+    private fun generateHash(data: ByteArray): String {
+        val digest = MessageDigest.getInstance("MD5")
+        val hashBytes = digest.digest(data)
         return hashBytes.joinToString("") { "%02x".format(it) }
     }
 }
