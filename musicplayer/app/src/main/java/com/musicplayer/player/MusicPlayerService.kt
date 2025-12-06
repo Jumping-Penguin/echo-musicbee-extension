@@ -226,6 +226,9 @@ class MusicPlayerService : Service() {
 
                 Log.d(TAG, "Setting media item and preparing player...")
                 
+                // Update queue manager with current track
+                queueManager.setQueue(listOf(track), 0)
+                
                 // Start streaming immediately
                 player.setMediaItem(mediaItem)
                 Log.d(TAG, "Media item set, calling prepare()")
@@ -234,6 +237,7 @@ class MusicPlayerService : Service() {
                 player.play()
                 Log.d(TAG, "Play called, player state: ${player.playbackState}, isPlaying: ${player.isPlaying}")
 
+                // Set initial playback state with track
                 updatePlaybackState(track)
                 
                 // Start position update job for lyrics sync
@@ -257,6 +261,16 @@ class MusicPlayerService : Service() {
                                 
                                 // Update track in database
                                 trackDao.updateTrack(TrackEntity.fromDomain(updatedTrack))
+                                
+                                // Update queue manager with updated track
+                                val currentQueue = queueManager.queueState.value.queue
+                                val currentIndex = queueManager.queueState.value.currentIndex
+                                if (currentIndex >= 0 && currentIndex < currentQueue.size && 
+                                    currentQueue[currentIndex].id == updatedTrack.id) {
+                                    val updatedQueue = currentQueue.toMutableList()
+                                    updatedQueue[currentIndex] = updatedTrack
+                                    queueManager.setQueue(updatedQueue, currentIndex)
+                                }
                                 
                                 // Update playback state with new track info
                                 serviceScope.launch(Dispatchers.Main) {
@@ -298,22 +312,26 @@ class MusicPlayerService : Service() {
                 val lyricsText = lyricsResult.getOrNull()
                 
                 if (!lyricsText.isNullOrBlank()) {
+                    Log.d(TAG, "Found lyrics text (${lyricsText.length} chars), first 100 chars: ${lyricsText.take(100)}")
                     _rawLyricsText.value = lyricsText
                     
                     // Parse LRC format lyrics
                     val parsedLyrics = LrcParser.parse(lyricsText)
                     
                     if (parsedLyrics != null && parsedLyrics.lines.isNotEmpty()) {
-                        Log.d(TAG, "Loaded ${parsedLyrics.lines.size} synced lyric lines")
+                        Log.d(TAG, "Successfully parsed ${parsedLyrics.lines.size} synced lyric lines")
                         _currentLyrics.value = parsedLyrics.lines
                     } else {
                         // Not LRC format - treat as unsynced lyrics
-                        Log.d(TAG, "Loaded unsynced lyrics (${lyricsText.length} chars)")
-                        _currentLyrics.value = emptyList() // No synced lines
+                        Log.d(TAG, "Lyrics not in LRC format (${lyricsText.length} chars), treating as plain text")
+                        _currentLyrics.value = emptyList() // No synced lines for now
+                        // TODO: Could display as static text in future
                     }
                 } else {
                     Log.d(TAG, "No lyrics found for: ${track.title}")
                 }
+            } else {
+                Log.w(TAG, "Lyrics extraction failed: ${lyricsResult.exceptionOrNull()?.message}")
             }
         } catch (e: Exception) {
             Log.w(TAG, "Failed to load lyrics: ${e.message}")
